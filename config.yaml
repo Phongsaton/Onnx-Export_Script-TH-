@@ -17,10 +17,9 @@ prep:
   dev_ratio: 0.15
 
 model:
-  base_name: outputs/e5-small-finetuned/0_Transformer   # ← ชี้ไปที่ตัวจูนแล้ว
+  base_name: outputs/e5-small-finetuned   # ← ชี้ไปที่ตัวจูนแล้ว
   output_dir: outputs/e5-small-finetuned                 # (คงไว้ตามเดิม)
         
-
 train:
   epochs: 3
   batch_size: 8

@@ -6,16 +6,27 @@
 
 ---
 
-## 0) เตรียมสภาพแวดล้อม
+## 0) เตรียมสภาพแวดล้อมและชุดข้อมูล
 
-รันใน venv เดิมของโปรเจกต์คุณ แล้วติดตั้งเครื่องมือเสริมสำหรับเทรนและเอ็กซ์พอร์ต ONNX:
+รันใน venv เดิมของโปรเจกต์คุณหรือ
+สร้าง venv ใหม่
+py -V                           # ดูเวอร์ชัน Python
+py -m venv .venv                # สร้าง venv ใหม่
+.\.venv\Scripts\Activate.ps1    # เปิดใช้งาน venv
+python -m pip install --upgrade pip
 
+ติดตั้ง Library
+python -m pip install -r requirements.txt
+
+แล้วติดตั้งเครื่องมือเสริมสำหรับเทรนและเอ็กซ์พอร์ต ONNX:
 ```powershell
 python -m pip install -U accelerate optimum[onnxruntime]
 ```
-
 > โปรเจกต์นี้มี `torch`, `transformers`, `sentence-transformers`, `onnxruntime` อยู่แล้ว  
 > บรรทัดด้านบนเป็นแพ็กเกจเสริมสำหรับการฝึกและการ export เป็น ONNX
+
+เตรียมข้อมูลแยกเป็น Dev Train Process ที่โฟลเดอร์ outputs
+python -m src.prepare_data --config config.yaml
 
 ---
 
@@ -57,7 +68,7 @@ eval:
 ใช้สคริปต์ฝึกในโปรเจกต์: `src/train_e5_smart.py`  
 สคริปต์นี้รองรับ MultipleNegatives/Triplet, mining hard negatives และจัดการ prefix `query:` / `passage:` ให้
 
-```powershell
+```CMD
 python -m src.train_e5_smart ^
   --config config.yaml ^
   --loss mnrl ^
@@ -65,6 +76,10 @@ python -m src.train_e5_smart ^
   --batch_size 32 ^
   --lr 2e-5
 ```
+```powershell
+python -m src.train_e5_smart --config config.yaml --loss mnrl --epochs 12 --batch_size 32 --lr 2e-5
+```
+
 > บน PowerShell สามารถใช้ backtick (`` ` ``) หรือเครื่องหมาย `^` สำหรับขึ้นบรรทัดใหม่ได้ตามถนัด  
 > ถ้าไม่มี GPU ให้ลด `--batch_size` หรือย้ายไปเทรนบนเครื่องที่มี GPU แล้วคัดลอกโฟลเดอร์โมเดลกลับมา
 
@@ -78,6 +93,8 @@ python -m src.train_e5_smart ^
 
 ```powershell
 python -m src.build_corpus_index config.yaml
+และ
+python tools/convert_index_to_numpy.py outputs\corpus_embeds.pkl
 ```
 
 - ระบุใน `config.yaml` ให้ **ชี้โมเดลใหม่** (เช่น `outputs/models/e5-multilingual-ft`)
@@ -89,16 +106,26 @@ python -m src.build_corpus_index config.yaml
 ---
 
 ## 4) Export โมเดลเป็น ONNX (สำหรับ OnnxRuntime ในเซิร์ฟเวอร์)
+ก่อนจะ Export ให้ปรับไฟล์ `config.yaml` ให้ชี้ไปยังโมเดลที่ทำการ Fine Tuning แล้ว เช่น:
 
-ใช้สคริปต์ในโปรเจกต์: `src/export_onnx.py` (ดูแล mean-pooling + L2-normalize และชนิดอินพุต `int64` ให้เรียบร้อย)
+```yaml
+model:
+  base_name: outputs/e5-small-finetuned/0_Transformer   # ← ชี้ไปที่ตัวจูนแล้ว
+  output_dir: outputs/e5-small-finetuned
 
-```powershell
+ในส่วนของการ Export จะใช้สคริปต์ในโปรเจกต์: `src/export_onnx.py`
+
+```CMD
 python -m src.export_onnx ^
   --config config.yaml ^
   --out_dir onnx_path ^
   --out onnx_path/encoder.onnx ^
   --opset 17
 ```
+
+powershell :
+python -m src.export_onnx --config config.yaml --out_dir onnx_path --out onnx_path/encoder.onnx  --opset 17 
+
 
 **ผลลัพธ์ในโฟลเดอร์ `onnx_path/` ควรมีอย่างน้อย:**
 - `encoder.onnx` (หรือ `model.onnx` ตามที่กำหนดใน `--out`)
@@ -109,32 +136,7 @@ python -m src.export_onnx ^
 
 ---
 
-## 5) ชี้ backend ให้ใช้ชุดใหม่ แล้วรัน
-
-หากคุณแพตช์ `server/app.py` ให้รับ ENV แล้ว (แนะนำ):
-```python
-ONNX_DIR  = os.getenv("ONNX_DIR",  str(ROOT_DIR / "onnx_path"))
-CORPUS_PKL = os.getenv("INDEX_PKL", str(ROOT_DIR / "outputs" / "corpus_embeds.pkl"))
-```
-
-ตั้งค่า ENV ให้ชี้ไปยังโฟลเดอร์ ONNX และไฟล์ดัชนีชุดใหม่ แล้วรันเซิร์ฟเวอร์:
-
-```powershell
-$env:ONNX_DIR  = "C:\path\to\onnx_path"
-$env:INDEX_PKL = "C:\path\to\outputs\corpus_embeds.pkl"
-
-.\scriptsun-dev.ps1
-```
-
-ตรวจสุขภาพระบบ:
-```powershell
-curl http://127.0.0.1:8000/health
-# ค่า dim ต้องตรงกับมิติโมเดล (เช่น 768 สำหรับ e5-base) และ N เท่าจำนวนแถวใน QA.csv
-```
-
----
-
-## 6) เช็กลิสต์ & แก้ปัญหาที่พบบ่อย
+## 5) เช็กลิสต์ & แก้ปัญหาที่พบบ่อย
 
 - ✅ **ต้องทำสองอย่างให้ “เข้าคู่” กันเสมอ**  
   (1) Re-encode คอร์ปัสด้วยโมเดลนั้น ๆ → `outputs/corpus_embeds.pkl`  
