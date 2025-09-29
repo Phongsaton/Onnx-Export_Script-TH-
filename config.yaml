@@ -1,0 +1,38 @@
+data:
+  csv_path: data/QA.csv
+  processed_path: outputs/processed.csv
+  train_path: outputs/train.csv
+  dev_path: outputs/dev.csv
+
+columns:
+  question: "คำถาม "  
+  answer: "คำตอบ"
+  module: "Module"
+
+prep:
+  drop_empty: true
+  min_question_len: 5
+  min_answer_len: 5
+  dedup_questions: true
+  dev_ratio: 0.15
+
+model:
+  base_name: outputs/e5-small-finetuned/0_Transformer   # ← ชี้ไปที่ตัวจูนแล้ว
+  output_dir: outputs/e5-small-finetuned                 # (คงไว้ตามเดิม)
+        
+
+train:
+  epochs: 3
+  batch_size: 8
+  lr: 1.0e-5
+  warmup_ratio: 0.05
+  max_seq_length: 256
+
+eval:
+  top_k: [1,3,5,10]
+
+runtime:
+  device: auto
+
+index:
+  corpus_pkl: outputs/corpus_embeds.pkl
