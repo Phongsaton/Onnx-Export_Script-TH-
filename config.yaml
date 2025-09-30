@@ -17,8 +17,8 @@ prep:
   dev_ratio: 0.15
 
 model:
-  base_name: outputs/e5-small-finetuned   # ← ชี้ไปที่ตัวจูนแล้ว
-  output_dir: outputs/e5-small-finetuned                 # (คงไว้ตามเดิม)
+  base_name: intfloat/multilingual-e5-base   
+  output_dir: outputs/e5-small-finetuned                 
         
 train:
   epochs: 3
